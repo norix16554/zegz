@@ -24,7 +24,9 @@ import java.util.ArrayList;
 public class RestService extends Service {
   static RestService inst;
   static final ArrayList<Integer> queue = new ArrayList<>();
+  static final ArrayList<String> labels = new ArrayList<>();
   static int pending = 0;
+  static String next() { synchronized (RestService.class) { return labels.isEmpty() ? "Volume + quand ta série est finie" : labels.get(0); } }
   static long endAt = 0;
 
   Handler h;
@@ -43,7 +45,7 @@ public class RestService extends Service {
     public void run() {
       endAt = 0;
       vibrate(new long[]{0, 350, 150, 350, 150, 600});
-      notif("Repos terminé", "Reprends ta série !", 0);
+      notif("Repos terminé", "Prochaine : " + next(), 0);
       alertEnd();
       releaseWl();
     }
@@ -55,8 +57,12 @@ public class RestService extends Service {
     if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
   }
 
-  static synchronized void sync(Context c, String csv) {
+  static synchronized void sync(Context c, String csv, String lab) {
     queue.clear();
+    labels.clear();
+    if (lab != null && lab.length() > 0) { for (String l : lab.split("\n")) labels.add(l); }
+    final RestService cur = inst;
+    if (cur != null) cur.h.post(new Runnable() { public void run() { if (endAt <= 0) cur.notif("Séance en cours", "Prochaine : " + next(), 0); } });
     if (csv != null && csv.length() > 0) {
       for (String p : csv.split(",")) {
         try { queue.add(Integer.parseInt(p.trim())); } catch (Exception e) { }
@@ -104,7 +110,7 @@ public class RestService extends Service {
     h.postDelayed(endTask, sec * 1000L);
     h.removeCallbacks(tickTask);
     h.postDelayed(tickTask, 10000);
-    notif("Repos en cours", "Volume + quand ta série est finie", endAt);
+    notif("Repos en cours", "Ensuite : " + next(), endAt);
   }
 
   void endRest() {
@@ -112,7 +118,7 @@ public class RestService extends Service {
     h.removeCallbacks(tickTask);
     releaseWl();
     endAt = 0;
-    notif("Séance en cours", "Volume + quand ta série est finie", 0);
+    notif("Séance en cours", "Prochaine : " + next(), 0);
   }
 
   void vibrate(long[] p) {
@@ -150,7 +156,7 @@ public class RestService extends Service {
         nm.createNotificationChannel(c);
       }
       Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "fin") : new Notification.Builder(this);
-      b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("Repos terminé").setContentText("Reprends ta série !").setAutoCancel(true).setCategory(Notification.CATEGORY_ALARM).setTimeoutAfter(15000);
+      b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("Repos terminé").setContentText("Prochaine : " + next()).setAutoCancel(true).setCategory(Notification.CATEGORY_ALARM).setTimeoutAfter(15000);
       Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
       b.setContentIntent(android.app.PendingIntent.getActivity(this, 1, open, android.app.PendingIntent.FLAG_IMMUTABLE));
       nm.notify(2, b.build());
@@ -159,7 +165,7 @@ public class RestService extends Service {
 
   Notification build(String title, String text, long countdownEnd) {
     Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "seance") : new Notification.Builder(this);
-    b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(title).setContentText(text).setOngoing(true).setOnlyAlertOnce(true);
+    b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(title).setContentText(text).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PUBLIC);
     if (countdownEnd > 0 && Build.VERSION.SDK_INT >= 24) {
       b.setUsesChronometer(true).setChronometerCountDown(true).setWhen(countdownEnd).setShowWhen(true);
     }
@@ -184,7 +190,7 @@ public class RestService extends Service {
       NotificationChannel ch = new NotificationChannel("seance", "Séance", NotificationManager.IMPORTANCE_LOW);
       ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(ch);
     }
-    Notification n = build("Séance en cours", "Volume + quand ta série est finie", 0);
+    Notification n = build("Séance en cours", "Prochaine : " + next(), 0);
     if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
     else startForeground(1, n);
 
@@ -226,6 +232,7 @@ public class RestService extends Service {
     synchronized (RestService.class) {
       pending++;
       if (!queue.isEmpty()) r = queue.remove(0);
+      if (!labels.isEmpty()) labels.remove(0);
     }
     vibrate(new long[]{0, 60});
     if (r != null && r > 0) beginRest(r); else endRest();

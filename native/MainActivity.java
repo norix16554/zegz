@@ -21,7 +21,7 @@ public class MainActivity extends BridgeActivity {
       requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
     }
     getBridge().getWebView().addJavascriptInterface(new Object() {
-      @JavascriptInterface public void sync(String csv) { RestService.sync(ctx, csv); }
+      @JavascriptInterface public void sync(String csv, String lab) { RestService.sync(ctx, csv, lab); }
       @JavascriptInterface public void startRest(int sec) { RestService.startRest(ctx, sec); }
       @JavascriptInterface public void cancelRest() { RestService.cancelRest(); }
       @JavascriptInterface public void stop() { RestService.stopAll(ctx); }

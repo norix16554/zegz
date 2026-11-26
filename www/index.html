@@ -599,12 +599,12 @@ footer p{max-width:72ch;margin:0 0 8px}
   function stopRest(local){if(st.timer){clearInterval(st.timer);st.timer=null}$("rest").classList.remove("on");if(NA&&!local&&!st.replay)try{NA.cancelRest()}catch(e){}}
   function syncNative(){
     if(!NA||st.replay)return;
-    var q=[];
+    var q=[],lb=[];
     st.session.forEach(function(s){
       var u=[];s.done.forEach(function(d,k){if(!d)u.push(k)});
-      u.forEach(function(k,j){q.push(j<u.length-1&&s.x.rest?s.x.rest:0)});
+      u.forEach(function(k,j){q.push(j<u.length-1&&s.x.rest?s.x.rest:0);lb.push(s.x.n+" - série "+(k+1)+"/"+s.done.length+" · "+s.x.r)});
     });
-    try{if(q.length)NA.sync(q.join(","));else NA.stop()}catch(e){}
+    try{if(q.length)NA.sync(q.join(","),lb.join("\n"));else NA.stop()}catch(e){}
   }
   function applyNative(){
     if(!NA)return;checkAcc();
