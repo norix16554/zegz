@@ -19,11 +19,20 @@ jobs:
           java-version: 21
       - run: npm install
       - run: npx cap add android
-      - name: Code natif (vibration + bouton volume)
+      - name: Code natif (service premier plan, vibration, bouton volume)
         run: |
-          cp native/MainActivity.java android/app/src/main/java/com/norix/seance/MainActivity.java
-          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.VIBRATE" />#' android/app/src/main/AndroidManifest.xml
-          grep VIBRATE android/app/src/main/AndroidManifest.xml
+          D=android/app/src/main/java/com/norix/seance
+          cp native/MainActivity.java native/RestService.java $D/
+          M=android/app/src/main/AndroidManifest.xml
+          python3 - <<'PY'
+          m='android/app/src/main/AndroidManifest.xml'
+          t=open(m).read()
+          perms=''.join('    <uses-permission android:name="android.permission.%s" />\n'%x for x in ['VIBRATE','FOREGROUND_SERVICE','FOREGROUND_SERVICE_MEDIA_PLAYBACK','POST_NOTIFICATIONS','WAKE_LOCK'])
+          t=t.replace('<application',perms+'    <application',1)
+          t=t.replace('</application>','        <service android:name=".RestService" android:exported="false" android:foregroundServiceType="mediaPlayback" />\n    </application>',1)
+          open(m,'w').write(t)
+          PY
+          cat $M
       - run: npx cap sync android
       - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug --no-daemon
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk seance.apk

@@ -570,6 +570,7 @@ footer p{max-width:72ch;margin:0 0 8px}
     $("st-t").firstChild.nodeValue=st.session.length?minutes():0;
     $("st-p").firstChild.nodeValue=pct+" %";
     var pb=$("pbar");pb.setAttribute("aria-valuenow",pct);pb.firstChild.style.width=pct+"%";
+    syncNative();
   }
   function swap(i){
     var cur=st.session[i].x,used=st.session.map(function(s){return s.x.id});
@@ -584,15 +585,40 @@ footer p{max-width:72ch;margin:0 0 8px}
     try{if(window.NativeApp&&NativeApp.vibrate){NativeApp.vibrate(pat.join(","));return}}catch(e){}
     try{if(navigator.vibrate)navigator.vibrate(pat)}catch(e){}
   }
+  var NA=window.NativeApp||null;
   function startRest(sec){
-    stopRest();st.restEnd=Date.now()+sec*1000;st.rest=sec;$("rt").textContent=fmt(sec);$("rest").classList.add("on");
+    stopRest(true);st.restEnd=Date.now()+sec*1000;st.rest=sec;$("rt").textContent=fmt(sec);$("rest").classList.add("on");
+    if(NA&&!st.replay)try{NA.startRest(sec)}catch(e){}
     st.timer=setInterval(function(){
       var left=Math.ceil((st.restEnd-Date.now())/1000);
-      if(left<=0){stopRest();buzz([0,350,150,350,150,600]);return}
+      if(left<=0){stopRest(true);if(!NA)buzz([0,350,150,350,150,600]);return}
       st.rest=left;$("rt").textContent=fmt(left);
     },250);
   }
-  function stopRest(){if(st.timer){clearInterval(st.timer);st.timer=null}$("rest").classList.remove("on")}
+  function stopRest(local){if(st.timer){clearInterval(st.timer);st.timer=null}$("rest").classList.remove("on");if(NA&&!local&&!st.replay)try{NA.cancelRest()}catch(e){}}
+  function syncNative(){
+    if(!NA||st.replay)return;
+    var q=[];
+    st.session.forEach(function(s){
+      var u=[];s.done.forEach(function(d,k){if(!d)u.push(k)});
+      u.forEach(function(k,j){q.push(j<u.length-1&&s.x.rest?s.x.rest:0)});
+    });
+    try{if(q.length)NA.sync(q.join(","));else NA.stop()}catch(e){}
+  }
+  function applyNative(){
+    if(!NA)return;
+    var n=0;try{n=NA.pull()}catch(e){}
+    if(n>0){
+      st.replay=true;
+      for(var i=0;i<n;i++){var b=document.querySelector("#session .set[aria-pressed=\"false\"]");if(b)b.click()}
+      st.replay=false;
+    }
+    var left=0;try{left=NA.restLeftMs()}catch(e){}
+    if(left>0){st.replay=true;startRest(Math.ceil(left/1000));st.replay=false}else if(n>0){stopRest(true)}
+    syncNative();
+  }
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)applyNative()});
+  window.addEventListener("focus",applyNative);
   /* Bouton volume + : valide la prochaine série et relance le repos */
   window.onVolumeUp=function(){
     var b=document.querySelector("#session .set[aria-pressed=\"false\"]");

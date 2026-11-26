@@ -1,0 +1,200 @@
+package com.norix.seance;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioTrack;
+import android.media.VolumeProvider;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import java.util.ArrayList;
+
+public class RestService extends Service {
+  static RestService inst;
+  static final ArrayList<Integer> queue = new ArrayList<>();
+  static int pending = 0;
+  static long endAt = 0;
+
+  Handler h;
+  Vibrator vib;
+  MediaSession ms;
+  volatile boolean run = true;
+  final Runnable endTask = new Runnable() {
+    public void run() {
+      endAt = 0;
+      vibrate(new long[]{0, 350, 150, 350, 150, 600});
+      notif("Repos terminé", "Reprends ta série !", 0);
+    }
+  };
+
+  static synchronized void ensure(Context c) {
+    if (inst != null) return;
+    Intent i = new Intent(c, RestService.class);
+    if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+  }
+
+  static synchronized void sync(Context c, String csv) {
+    queue.clear();
+    if (csv != null && csv.length() > 0) {
+      for (String p : csv.split(",")) {
+        try { queue.add(Integer.parseInt(p.trim())); } catch (Exception e) { }
+      }
+      ensure(c);
+    }
+  }
+
+  static synchronized void stopAll(Context c) {
+    queue.clear();
+    if (inst != null) { final RestService s = inst; s.h.post(new Runnable() { public void run() { s.shutdown(); } }); }
+  }
+
+  static synchronized void startRest(Context c, final int sec) {
+    ensure(c);
+    waitInst(new Runnable() { public void run() { inst.beginRest(sec); } });
+  }
+
+  static synchronized void cancelRest() {
+    if (inst != null) { final RestService s = inst; s.h.post(new Runnable() { public void run() { s.endRest(); } }); }
+  }
+
+  static void waitInst(final Runnable r) {
+    final Handler m = new Handler(Looper.getMainLooper());
+    m.post(new Runnable() {
+      int tries = 0;
+      public void run() {
+        if (inst != null) r.run();
+        else if (tries++ < 50) m.postDelayed(this, 100);
+      }
+    });
+  }
+
+  static synchronized int pull() { int n = pending; pending = 0; return n; }
+  static long restLeftMs() { return endAt > 0 ? Math.max(0, endAt - System.currentTimeMillis()) : 0; }
+
+  void beginRest(int sec) {
+    h.removeCallbacks(endTask);
+    endAt = System.currentTimeMillis() + sec * 1000L;
+    h.postDelayed(endTask, sec * 1000L);
+    notif("Repos en cours", "Volume + quand ta série est finie", endAt);
+  }
+
+  void endRest() {
+    h.removeCallbacks(endTask);
+    endAt = 0;
+    notif("Séance en cours", "Volume + quand ta série est finie", 0);
+  }
+
+  void vibrate(long[] p) {
+    try {
+      if (vib == null) return;
+      if (Build.VERSION.SDK_INT >= 26) vib.vibrate(VibrationEffect.createWaveform(p, -1)); else vib.vibrate(p, -1);
+    } catch (Exception e) { }
+  }
+
+  Notification build(String title, String text, long countdownEnd) {
+    Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "seance") : new Notification.Builder(this);
+    b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(title).setContentText(text).setOngoing(true).setOnlyAlertOnce(true);
+    if (countdownEnd > 0 && Build.VERSION.SDK_INT >= 24) {
+      b.setUsesChronometer(true).setChronometerCountDown(true).setWhen(countdownEnd).setShowWhen(true);
+    }
+    Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    int fl = Build.VERSION.SDK_INT >= 23 ? android.app.PendingIntent.FLAG_IMMUTABLE : 0;
+    b.setContentIntent(android.app.PendingIntent.getActivity(this, 0, open, fl));
+    return b.build();
+  }
+
+  void notif(String title, String text, long countdownEnd) {
+    NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+    try { nm.notify(1, build(title, text, countdownEnd)); } catch (Exception e) { }
+  }
+
+  @Override
+  public void onCreate() {
+    super.onCreate();
+    inst = this;
+    h = new Handler(Looper.getMainLooper());
+    vib = (Vibrator) getSystemService(VIBRATOR_SERVICE);
+    if (Build.VERSION.SDK_INT >= 26) {
+      NotificationChannel ch = new NotificationChannel("seance", "Séance", NotificationManager.IMPORTANCE_LOW);
+      ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(ch);
+    }
+    Notification n = build("Séance en cours", "Volume + quand ta série est finie", 0);
+    if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+    else startForeground(1, n);
+
+    ms = new MediaSession(this, "seance");
+    ms.setPlaybackToRemote(new VolumeProvider(VolumeProvider.VOLUME_CONTROL_RELATIVE, 100, 50) {
+      @Override
+      public void onAdjustVolume(int direction) {
+        if (direction > 0) handleUp();
+      }
+    });
+    ms.setPlaybackState(new PlaybackState.Builder()
+      .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE)
+      .setState(PlaybackState.STATE_PLAYING, 0, 1f).build());
+    ms.setActive(true);
+
+    new Thread(new Runnable() {
+      public void run() {
+        AudioTrack t = null;
+        try {
+          int rate = 8000;
+          int buf = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+          t = new AudioTrack.Builder()
+            .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            .setAudioFormat(new AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+            .setBufferSizeInBytes(buf).build();
+          t.play();
+          byte[] zeros = new byte[buf];
+          while (run) t.write(zeros, 0, zeros.length);
+        } catch (Throwable e) {
+        } finally {
+          try { if (t != null) { t.stop(); t.release(); } } catch (Throwable e) { }
+        }
+      }
+    }).start();
+  }
+
+  void handleUp() {
+    Integer r = null;
+    synchronized (RestService.class) {
+      pending++;
+      if (!queue.isEmpty()) r = queue.remove(0);
+    }
+    vibrate(new long[]{0, 60});
+    if (r != null && r > 0) beginRest(r); else endRest();
+  }
+
+  void shutdown() {
+    h.removeCallbacks(endTask);
+    endAt = 0;
+    stopForeground(true);
+    stopSelf();
+  }
+
+  @Override
+  public void onTaskRemoved(Intent rootIntent) { shutdown(); }
+
+  @Override
+  public void onDestroy() {
+    run = false;
+    try { if (ms != null) { ms.setActive(false); ms.release(); } } catch (Exception e) { }
+    inst = null;
+    super.onDestroy();
+  }
+
+  @Override
+  public IBinder onBind(Intent i) { return null; }
+}
