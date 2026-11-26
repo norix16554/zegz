@@ -31,6 +31,14 @@ public class RestService extends Service {
   Vibrator vib;
   MediaSession ms;
   volatile boolean run = true;
+  final Runnable tickTask = new Runnable() {
+    public void run() {
+      if (endAt <= 0) return;
+      long left = endAt - System.currentTimeMillis();
+      if (left > 2500) tick();
+      if (left > 10000) h.postDelayed(this, 10000);
+    }
+  };
   final Runnable endTask = new Runnable() {
     public void run() {
       endAt = 0;
@@ -94,11 +102,14 @@ public class RestService extends Service {
     } catch (Exception e) { }
     endAt = System.currentTimeMillis() + sec * 1000L;
     h.postDelayed(endTask, sec * 1000L);
+    h.removeCallbacks(tickTask);
+    h.postDelayed(tickTask, 10000);
     notif("Repos en cours", "Volume + quand ta série est finie", endAt);
   }
 
   void endRest() {
     h.removeCallbacks(endTask);
+    h.removeCallbacks(tickTask);
     releaseWl();
     endAt = 0;
     notif("Séance en cours", "Volume + quand ta série est finie", 0);
@@ -111,6 +122,16 @@ public class RestService extends Service {
         AudioAttributes aa = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
         vib.vibrate(VibrationEffect.createWaveform(p, -1), aa);
       } else vib.vibrate(p, -1);
+    } catch (Exception e) { }
+  }
+
+  void tick() {
+    try {
+      if (vib == null) return;
+      if (Build.VERSION.SDK_INT >= 26) {
+        AudioAttributes aa = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+        vib.vibrate(VibrationEffect.createOneShot(20, 70), aa);
+      } else vib.vibrate(20);
     } catch (Exception e) { }
   }
 
