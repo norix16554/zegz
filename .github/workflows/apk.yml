@@ -22,14 +22,16 @@ jobs:
       - name: Code natif (service premier plan, vibration, bouton volume)
         run: |
           D=android/app/src/main/java/com/norix/seance
-          cp native/MainActivity.java native/RestService.java $D/
+          cp native/MainActivity.java native/RestService.java native/VolumeKeyService.java $D/
+          cp -r native/res/* android/app/src/main/res/
           M=android/app/src/main/AndroidManifest.xml
           python3 - <<'PY'
           m='android/app/src/main/AndroidManifest.xml'
           t=open(m).read()
           perms=''.join('    <uses-permission android:name="android.permission.%s" />\n'%x for x in ['VIBRATE','FOREGROUND_SERVICE','FOREGROUND_SERVICE_MEDIA_PLAYBACK','POST_NOTIFICATIONS','WAKE_LOCK'])
           t=t.replace('<application',perms+'    <application',1)
-          t=t.replace('</application>','        <service android:name=".RestService" android:exported="false" android:foregroundServiceType="mediaPlayback" />\n    </application>',1)
+          svc='        <service android:name=".VolumeKeyService" android:exported="true" android:label="Séance - bouton volume" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"><intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter><meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility_service_config" /></service>\n'
+          t=t.replace('</application>',svc+'        <service android:name=".RestService" android:exported="false" android:foregroundServiceType="mediaPlayback" />\n    </application>',1)
           open(m,'w').write(t)
           PY
           cat $M

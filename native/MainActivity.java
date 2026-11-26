@@ -9,6 +9,10 @@ import android.webkit.JavascriptInterface;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+  static volatile boolean fg = false;
+  @Override protected void onResume() { super.onResume(); fg = true; }
+  @Override protected void onPause() { fg = false; super.onPause(); }
+
   @Override
   public void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
@@ -21,6 +25,15 @@ public class MainActivity extends BridgeActivity {
       @JavascriptInterface public void startRest(int sec) { RestService.startRest(ctx, sec); }
       @JavascriptInterface public void cancelRest() { RestService.cancelRest(); }
       @JavascriptInterface public void stop() { RestService.stopAll(ctx); }
+      @JavascriptInterface public boolean accEnabled() {
+        String v = android.provider.Settings.Secure.getString(ctx.getContentResolver(), android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        return v != null && v.contains("com.norix.seance/");
+      }
+      @JavascriptInterface public void openAcc() {
+        android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        ctx.startActivity(i);
+      }
       @JavascriptInterface public int pull() { return RestService.pull(); }
       @JavascriptInterface public int restLeftMs() { return (int) RestService.restLeftMs(); }
       @JavascriptInterface public void vibrate(String pattern) {
