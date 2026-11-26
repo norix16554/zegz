@@ -25,6 +25,15 @@ public class MainActivity extends BridgeActivity {
       @JavascriptInterface public void startRest(int sec) { RestService.startRest(ctx, sec); }
       @JavascriptInterface public void cancelRest() { RestService.cancelRest(); }
       @JavascriptInterface public void stop() { RestService.stopAll(ctx); }
+      @JavascriptInterface public boolean notifEnabled() {
+        return ((android.app.NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE)).areNotificationsEnabled();
+      }
+      @JavascriptInterface public void openNotif() {
+        android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+        i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        ctx.startActivity(i);
+      }
       @JavascriptInterface public boolean accEnabled() {
         String v = android.provider.Settings.Secure.getString(ctx.getContentResolver(), android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
         return v != null && v.contains("com.norix.seance/");

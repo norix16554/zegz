@@ -164,7 +164,7 @@ public class RestService extends Service {
   }
 
   Notification build(String title, String text, long countdownEnd) {
-    Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "seance") : new Notification.Builder(this);
+    Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "seance2") : new Notification.Builder(this);
     b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(title).setContentText(text).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PUBLIC);
     if (countdownEnd > 0 && Build.VERSION.SDK_INT >= 24) {
       b.setUsesChronometer(true).setChronometerCountDown(true).setWhen(countdownEnd).setShowWhen(true);
@@ -187,7 +187,11 @@ public class RestService extends Service {
     h = new Handler(Looper.getMainLooper());
     vib = (Vibrator) getSystemService(VIBRATOR_SERVICE);
     if (Build.VERSION.SDK_INT >= 26) {
-      NotificationChannel ch = new NotificationChannel("seance", "Séance", NotificationManager.IMPORTANCE_LOW);
+      NotificationChannel ch = new NotificationChannel("seance2", "Séance en cours", NotificationManager.IMPORTANCE_DEFAULT);
+      ch.setSound(null, null);
+      ch.enableVibration(false);
+      ch.setShowBadge(false);
+      ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
       ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(ch);
     }
     Notification n = build("Séance en cours", "Prochaine : " + next(), 0);

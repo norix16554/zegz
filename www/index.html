@@ -275,6 +275,7 @@ footer p{max-width:72ch;margin:0 0 8px}
         </div>
       </div>
       <div class="bar" role="progressbar" aria-label="Avancement de la séance" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="pbar"><i></i></div>
+      <div id="notifbar" hidden style="margin:0 0 12px;padding:14px 16px;border-radius:16px;background:var(--accent);color:#fff;font-size:14px;line-height:1.4"><b>Notifications désactivées</b><br>Active-les pour voir la prochaine série et le repos sur l'écran verrouillé.<br><button type="button" id="notifbtn" style="margin-top:10px;background:#fff;color:#111;border:0;border-radius:999px;padding:10px 16px;font-weight:700">Ouvrir les réglages</button></div>
       <div id="accbar" hidden style="margin:0 0 12px;padding:14px 16px;border-radius:16px;background:var(--ink);color:var(--bg);font-size:14px;line-height:1.4"><b>Volume + hors de l'appli</b><br>Pour que Volume + marche écran verrouillé, active « Séance - bouton volume » dans Accessibilité.<br><button type="button" id="accbtn" style="margin-top:10px;background:var(--bg);color:var(--ink);border:0;border-radius:999px;padding:10px 16px;font-weight:700">Activer</button></div>
       <ol class="list" id="session"></ol>
     </section>
@@ -618,7 +619,8 @@ footer p{max-width:72ch;margin:0 0 8px}
     if(left>0){st.replay=true;startRest(Math.ceil(left/1000));st.replay=false}else if(n>0){stopRest(true)}
     syncNative();
   }
-  function checkAcc(){var bar=$("accbar");if(!bar)return;var on=true;try{on=!NA||NA.accEnabled()}catch(e){}bar.hidden=on||!st.session.length}
+  function checkAcc(){var bar=$("accbar");if(!bar)return;var on=true;try{on=!NA||NA.accEnabled()}catch(e){}bar.hidden=on||!st.session.length;var nb=$("notifbar"),ne=true;try{ne=!NA||NA.notifEnabled()}catch(e){}nb.hidden=ne||!st.session.length}
+  $("notifbtn").addEventListener("click",function(){try{NA.openNotif()}catch(e){}});
   $("accbtn").addEventListener("click",function(){try{NA.openAcc()}catch(e){}});
   document.addEventListener("visibilitychange",function(){if(!document.hidden)applyNative()});
   window.addEventListener("focus",applyNative);
