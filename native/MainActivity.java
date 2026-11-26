@@ -10,8 +10,8 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
   static volatile boolean fg = false;
-  @Override protected void onResume() { super.onResume(); fg = true; }
-  @Override protected void onPause() { fg = false; super.onPause(); }
+  @Override public void onResume() { super.onResume(); fg = true; }
+  @Override public void onPause() { fg = false; super.onPause(); }
 
   @Override
   public void onCreate(Bundle savedInstanceState) {
