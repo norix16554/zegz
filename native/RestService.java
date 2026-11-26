@@ -36,6 +36,8 @@ public class RestService extends Service {
       endAt = 0;
       vibrate(new long[]{0, 350, 150, 350, 150, 600});
       notif("Repos terminé", "Reprends ta série !", 0);
+      alertEnd();
+      releaseWl();
     }
   };
 
@@ -85,6 +87,11 @@ public class RestService extends Service {
 
   void beginRest(int sec) {
     h.removeCallbacks(endTask);
+    releaseWl();
+    try {
+      wl = ((android.os.PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "seance:rest");
+      wl.acquire(sec * 1000L + 5000L);
+    } catch (Exception e) { }
     endAt = System.currentTimeMillis() + sec * 1000L;
     h.postDelayed(endTask, sec * 1000L);
     notif("Repos en cours", "Volume + quand ta série est finie", endAt);
@@ -92,6 +99,7 @@ public class RestService extends Service {
 
   void endRest() {
     h.removeCallbacks(endTask);
+    releaseWl();
     endAt = 0;
     notif("Séance en cours", "Volume + quand ta série est finie", 0);
   }
@@ -99,7 +107,32 @@ public class RestService extends Service {
   void vibrate(long[] p) {
     try {
       if (vib == null) return;
-      if (Build.VERSION.SDK_INT >= 26) vib.vibrate(VibrationEffect.createWaveform(p, -1)); else vib.vibrate(p, -1);
+      if (Build.VERSION.SDK_INT >= 26) {
+        AudioAttributes aa = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+        vib.vibrate(VibrationEffect.createWaveform(p, -1), aa);
+      } else vib.vibrate(p, -1);
+    } catch (Exception e) { }
+  }
+
+  android.os.PowerManager.WakeLock wl;
+  void releaseWl() { try { if (wl != null && wl.isHeld()) wl.release(); } catch (Exception e) { } wl = null; }
+
+  void alertEnd() {
+    try {
+      NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+      if (Build.VERSION.SDK_INT >= 26) {
+        NotificationChannel c = new NotificationChannel("fin", "Fin de repos", NotificationManager.IMPORTANCE_HIGH);
+        c.enableVibration(true);
+        c.setVibrationPattern(new long[]{0, 350, 150, 350, 150, 600});
+        c.setSound(null, null);
+        c.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(c);
+      }
+      Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "fin") : new Notification.Builder(this);
+      b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("Repos terminé").setContentText("Reprends ta série !").setAutoCancel(true).setCategory(Notification.CATEGORY_ALARM).setTimeoutAfter(15000);
+      Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+      b.setContentIntent(android.app.PendingIntent.getActivity(this, 1, open, android.app.PendingIntent.FLAG_IMMUTABLE));
+      nm.notify(2, b.build());
     } catch (Exception e) { }
   }
 
