@@ -580,15 +580,24 @@ footer p{max-width:72ch;margin:0 0 8px}
 
   /* Repos */
   function fmt(s){var m=Math.floor(s/60),r=s%60;return m+":"+(r<10?"0":"")+r}
+  function buzz(pat){
+    try{if(window.NativeApp&&NativeApp.vibrate){NativeApp.vibrate(pat.join(","));return}}catch(e){}
+    try{if(navigator.vibrate)navigator.vibrate(pat)}catch(e){}
+  }
   function startRest(sec){
-    stopRest();st.rest=sec;$("rt").textContent=fmt(sec);$("rest").classList.add("on");
+    stopRest();st.restEnd=Date.now()+sec*1000;st.rest=sec;$("rt").textContent=fmt(sec);$("rest").classList.add("on");
     st.timer=setInterval(function(){
-      st.rest--;
-      if(st.rest<=0){stopRest();try{if(navigator.vibrate)navigator.vibrate(200)}catch(e){}return}
-      $("rt").textContent=fmt(st.rest);
-    },1000);
+      var left=Math.ceil((st.restEnd-Date.now())/1000);
+      if(left<=0){stopRest();buzz([0,350,150,350,150,600]);return}
+      st.rest=left;$("rt").textContent=fmt(left);
+    },250);
   }
   function stopRest(){if(st.timer){clearInterval(st.timer);st.timer=null}$("rest").classList.remove("on")}
+  /* Bouton volume + : valide la prochaine série et relance le repos */
+  window.onVolumeUp=function(){
+    var b=document.querySelector("#session .set[aria-pressed=\"false\"]");
+    if(b){buzz([0,60]);b.click()}else{buzz([0,40,60,40])}
+  };
   $("rskip").addEventListener("click",stopRest);
 
   /* Fiche détaillée */
