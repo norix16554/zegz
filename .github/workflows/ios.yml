@@ -37,4 +37,4 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "ios-${{ github.run_number }}" seance-ios.ipa --title "Séance iOS ${{ github.run_number }}" --notes "IPA non signé : à installer avec Sideloadly ou AltStore (Apple ID gratuit)."
+        run: gh release create "ios-${{ github.run_number }}" seance-ios.ipa --title "Séance iOS ${{ github.run_number }}" --notes "IPA non signe, a installer avec Sideloadly ou AltStore (Apple ID gratuit)"
