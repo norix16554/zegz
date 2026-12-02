@@ -1,0 +1,40 @@
+name: Build iOS (IPA non signé)
+on:
+  push:
+    branches: [main]
+    paths: ['www/**', 'package.json', 'capacitor.config.json', 'native/icon-1024.png', '.github/workflows/ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npx cap add ios
+      - name: Icône
+        run: |
+          for f in ios/App/App/Assets.xcassets/AppIcon.appiconset/*.png; do cp native/icon-1024.png "$f"; done
+      - run: npx cap sync ios
+      - name: Compiler
+        run: |
+          if [ -d ios/App/App.xcworkspace ]; then T="-workspace ios/App/App.xcworkspace"; else T="-project ios/App/App.xcodeproj"; fi
+          xcodebuild $T -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -40
+      - name: IPA
+        run: |
+          mkdir Payload
+          cp -r build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qr seance-ios.ipa Payload
+          ls -la seance-ios.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seance-ipa
+          path: seance-ios.ipa
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "ios-${{ github.run_number }}" seance-ios.ipa --title "Séance iOS ${{ github.run_number }}" --notes "IPA non signé : à installer avec Sideloadly ou AltStore (Apple ID gratuit)."

@@ -595,17 +595,31 @@ footer p{max-width:72ch;margin:0 0 8px}
     try{if(navigator.vibrate)navigator.vibrate(pat)}catch(e){}
   }
   var NA=window.NativeApp||null;
+  var CAPJ=window.Capacitor||null,CP=(CAPJ&&CAPJ.Plugins)||{};
+  var IOS=!!(CAPJ&&CAPJ.getPlatform&&CAPJ.getPlatform()==="ios");
+  function nextSetLabel(){
+    for(var i=0;i<st.session.length;i++){var s=st.session[i];for(var k=0;k<s.done.length;k++)if(!s.done[k])return s.x.n+" - série "+(k+1)+"/"+s.done.length+" · "+s.x.r}
+    return "Séance terminée";
+  }
+  function hap(kind){try{if(kind==="tick")CP.Haptics.impact({style:"LIGHT"});else CP.Haptics.notification({type:"SUCCESS"})}catch(e){}}
+  function iosNotif(sec){try{
+    CP.LocalNotifications.cancel({notifications:[{id:1}]});
+    if(sec>0)CP.LocalNotifications.schedule({notifications:[{id:1,title:"Repos terminé",body:"Prochaine : "+nextSetLabel(),schedule:{at:new Date(Date.now()+sec*1000),allowWhileIdle:true}}]});
+  }catch(e){}}
   function startRest(sec){
-    stopRest(true);st.restEnd=Date.now()+sec*1000;st.rest=sec;$("rt").textContent=fmt(sec);$("rest").classList.add("on");
+    stopRest(true);st.restEnd=Date.now()+sec*1000;st.restStart=Date.now();st.ticks=0;st.rest=sec;$("rt").textContent=fmt(sec);$("rest").classList.add("on");
     if(NA&&!st.replay)try{NA.startRest(sec)}catch(e){}
+    if(IOS)iosNotif(sec);
     st.timer=setInterval(function(){
       var left=Math.ceil((st.restEnd-Date.now())/1000);
-      if(left<=0){stopRest(true);if(!NA)buzz([0,350,150,350,150,600]);return}
+      if(IOS){var el=Math.floor((Date.now()-st.restStart)/10000);if(el>st.ticks&&left>3){st.ticks=el;hap("tick")}}
+      if(left<=0){stopRest(true);if(IOS)hap("end");else if(!NA)buzz([0,350,150,350,150,600]);return}
       st.rest=left;$("rt").textContent=fmt(left);
     },250);
   }
-  function stopRest(local){if(st.timer){clearInterval(st.timer);st.timer=null}$("rest").classList.remove("on");if(NA&&!local&&!st.replay)try{NA.cancelRest()}catch(e){}}
+  function stopRest(local){if(st.timer){clearInterval(st.timer);st.timer=null}$("rest").classList.remove("on");if(NA&&!local&&!st.replay)try{NA.cancelRest()}catch(e){}if(IOS&&!local)iosNotif(0)}
   function syncNative(){
+    if(IOS&&!st.askedN&&st.session.length){st.askedN=1;try{CP.LocalNotifications.requestPermissions()}catch(e){}}
     if(!NA||st.replay)return;
     var q=[],lb=[];
     st.session.forEach(function(s){
